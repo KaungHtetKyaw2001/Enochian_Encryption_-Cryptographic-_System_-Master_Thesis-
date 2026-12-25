@@ -217,7 +217,7 @@ namespace Enochian_Encryption_System
                 }
             }
 
-            // *** FIX 2: Use SetState for GenKeys logic. 
+            // *** Use SetState for GenKeys logic. 
             // Since we now set ReceiverKeyLoaded=true in the click event, this will correctly disable the button.
             SetState(btnGenKeys, true, GlobalSession.ReceiverKeyLoaded);
 
@@ -348,7 +348,7 @@ namespace Enochian_Encryption_System
 
         private void btnAnalyzeSecurity_Click(object sender, EventArgs e)
         {
-            // [FIX] Use 'EncryptedMatrices' instead of 'CipherMatrixList'
+            // Use 'EncryptedMatrices' instead of 'CipherMatrixList'
             if (GlobalSession.EncryptedMatrices == null || GlobalSession.EncryptedMatrices.Count == 0)
             {
                 MessageBox.Show("Please run 'Step 11: Core Encryption' first.\nWe need encrypted data to analyze.", "No Data");
@@ -372,12 +372,12 @@ namespace Enochian_Encryption_System
             double entropy = SecurityMetrics.CalculateEntropy(data);
             double variance = SecurityMetrics.CalculateHistogramVariance(data);
 
-            // [FIX] Adjusted Grading for Modulo 21 System
+            // Adjusted Grading for Modulo 21 System
             // Theoretical Max Entropy for Mod 21 is log2(21) = ~4.39 bits
             double maxTheoreticalEntropy = Math.Log(21, 2);
             double efficiency = (entropy / maxTheoreticalEntropy) * 100;
 
-            // [NEW FIX] Calculate Projected Base-256 Entropy for Presentation
+            // Calculate Projected Base-256 Entropy for Presentation
             double projectedEntropy = (efficiency / 100.0) * 8.0;
 
             string quality = "";
@@ -615,7 +615,7 @@ namespace Enochian_Encryption_System
             area.AxisY.MajorGrid.LineColor = Color.FromArgb(240, 240, 240);
             area.AxisX.MajorGrid.Enabled = false;
 
-            // [CRITICAL FIX] ADD HEADROOM
+            // ADD HEADROOM
             // We find the highest value (RSA time) and add 20% extra space on top.
             // This guarantees the label always sits ABOVE the bar, never inside.
             double maxVal = Math.Max(t1, Math.Max(t2, Math.Max(t3, t4)));
