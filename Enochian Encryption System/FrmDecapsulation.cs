@@ -1,229 +1,260 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
-using System.Drawing;
-using System.Text;
-using System.Windows.Forms;
 using System.Diagnostics;
-using System.Linq;
+using System.Drawing;
+using System.Windows.Forms;
 
 namespace Enochian_Encryption_System
 {
     public partial class FrmDecapsulation : Form
     {
-        public FrmDecapsulation() { InitializeComponent(); }
-
         private int _receiverModulo;
         private int _receiverMultiplier;
         private int[] _receiverPrivateKey;
 
+        public FrmDecapsulation()
+        {
+            InitializeComponent();
+        }
+
         private void FrmDecapsulation_Load(object sender, EventArgs e)
         {
-            // --- STANDARD CHECKS ---
             if (!GlobalSession.DecStep2_Done)
             {
                 MessageBox.Show("Sequence Error: Step 2 (Signature Verification) is not complete.", "Access Denied");
-                this.Close();
+                Close();
                 return;
             }
 
-            int encryptedPackageID = 0;
-            if (GlobalSession.FinalPayload != null)
-                encryptedPackageID = GlobalSession.FinalPayload.TargetHashID;
-            if (encryptedPackageID == 0) encryptedPackageID = 21;
-
-            // --- RESTORE STATE ---
-            if (GlobalSession.FinalPayload != null)
+            EnochianPayload payload = GlobalSession.FinalPayload;
+            if (payload == null)
             {
-                _receiverModulo = GlobalSession.FinalPayload.ReceiverModulus;
-                _receiverMultiplier = GlobalSession.FinalPayload.ReceiverMultiplier;
-                _receiverPrivateKey = GlobalSession.FinalPayload.ReceiverPrivateVector;
-
-                GlobalSession.LorentzInt1 = GlobalSession.FinalPayload.LorentzInt1;
-                GlobalSession.LorentzInt2 = GlobalSession.FinalPayload.LorentzInt2;
-                GlobalSession.LorentzInt3 = GlobalSession.FinalPayload.LorentzInt3;
-                GlobalSession.MatrixSize = GlobalSession.FinalPayload.MatrixSize;
-                GlobalSession.LorentzIterations = GlobalSession.FinalPayload.IterationCount;
-                GlobalSession.SenderPublicVector = GlobalSession.FinalPayload.SenderPublicVector;
-                GlobalSession.SenderModulus = GlobalSession.FinalPayload.SenderModulus;
-                GlobalSession.SenderMultiplier = GlobalSession.FinalPayload.SenderMultiplier;
-            }
-            else
-            {
-                _receiverModulo = GlobalSession.ReceiverModulus;
-                _receiverMultiplier = GlobalSession.ReceiverMultiplier;
-                _receiverPrivateKey = GlobalSession.ReceiverPrivateVector;
+                MessageBox.Show("The authenticated package payload is missing. Load the package again.", "Package Error");
+                Close();
+                return;
             }
 
-            if (_receiverModulo == 0) _receiverModulo = 29;
-            if (_receiverPrivateKey == null) _receiverPrivateKey = new int[] { 3, 5, 10 };
+            if (!ReceiverKeyStore.TryLoad(
+                out int[] localPrivateVector,
+                out int[] localPublicVector,
+                out int localModulus,
+                out int localMultiplier,
+                out string keyStoreError))
+            {
+                MessageBox.Show(keyStoreError, "Receiver Key Not Available", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Close();
+                return;
+            }
 
-            // --- [RESTORED] NO SCARY WARNINGS, JUST UI SETUP ---
-            txtEncHeader.Text = encryptedPackageID.ToString();
+            string localFingerprint = ReceiverPublicKeyFile.CreateFingerprint(
+                localPublicVector, localModulus, localMultiplier);
 
-            // I kept the UI fix (showing the vector) because that is helpful, but removed the logic checks.
-            txtPrivKey.Text = "[" + string.Join(", ", _receiverPrivateKey) + "]";
+            if (payload.ReceiverModulus != localModulus ||
+                payload.ReceiverMultiplier != localMultiplier ||
+                string.IsNullOrWhiteSpace(payload.ReceiverKeyFingerprint) ||
+                !string.Equals(payload.ReceiverKeyFingerprint, localFingerprint, StringComparison.OrdinalIgnoreCase))
+            {
+                MessageBox.Show(
+                    "The locally stored receiver private key does not match the public-key fingerprint inside the authenticated package. Decapsulation was stopped.",
+                    "Receiver Key Mismatch",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+                Close();
+                return;
+            }
+
+            _receiverModulo = localModulus;
+            _receiverMultiplier = localMultiplier;
+            _receiverPrivateKey = localPrivateVector;
+
+            GlobalSession.ReceiverPrivateVector = (int[])localPrivateVector.Clone();
+            GlobalSession.ReceiverPublicKey = localPublicVector;
+            GlobalSession.ReceiverModulus = localModulus;
+            GlobalSession.ReceiverMultiplier = localMultiplier;
+            GlobalSession.ReceiverKeyFingerprint = localFingerprint;
+            GlobalSession.ReceiverPrivateKeyLoaded = true;
+            GlobalSession.ReceiverKeyLoaded = false;
+
+            GlobalSession.LorentzInt1 = payload.LorentzInt1;
+            GlobalSession.LorentzInt2 = payload.LorentzInt2;
+            GlobalSession.LorentzInt3 = payload.LorentzInt3;
+            GlobalSession.MatrixSize = payload.MatrixSize;
+            GlobalSession.LorentzIterations = payload.IterationCount;
+            GlobalSession.SenderPublicVector = payload.SenderPublicVector;
+            GlobalSession.SenderModulus = payload.SenderModulus;
+            GlobalSession.SenderMultiplier = payload.SenderMultiplier;
+
+            if (payload.SessionVector == null || payload.SessionVector.Length != 3)
+            {
+                MessageBox.Show("The encrypted package does not contain a valid session vector.", "Package Error");
+                Close();
+                return;
+            }
+
+            txtEncHeader.Text = payload.TargetHashID.ToString();
+            // Do not display the actual private values in the form.
+            txtPrivKey.Text = "Protected local key loaded";
             txtModulo.Text = $"M = {_receiverModulo}";
             txtMultiplier.Text = _receiverMultiplier.ToString();
-
-            int[] originalVec = null;
-            if (GlobalSession.FinalPayload != null && GlobalSession.FinalPayload.SessionVector != null)
-                originalVec = GlobalSession.FinalPayload.SessionVector;
-            else if (GlobalSession.SessionVector != null)
-                originalVec = GlobalSession.SessionVector;
-
-            if (originalVec != null)
-                lblOriginalSessionVector.Text = "[" + string.Join(", ", originalVec) + "]";
-            else
-                lblOriginalSessionVector.Text = "[Unknown]";
-
+            // Display the reference vector from the authenticated, decrypted
+            // payload. The receiver's private key remains hidden and local.
+            lblOriginalSessionVector.Text = "[" + string.Join(", ", payload.SessionVector) + "]";
             lblStatus.Text = "Ready for Decapsulation...";
         }
 
         private void btnDecrypt_Click(object sender, EventArgs e)
         {
-            GlobalSession.ResetEncryptionMetrics();
+            GlobalSession.ResetDecryptionMetrics();
             MetricProbe probe = new MetricProbe(false);
+            Stopwatch stopwatch = Stopwatch.StartNew();
 
-            Stopwatch sw = Stopwatch.StartNew();
             try
             {
-                // 1. Inverse
+                if (_receiverPrivateKey == null || _receiverPrivateKey.Length != 3)
+                    throw new InvalidOperationException("The local receiver private key is unavailable.");
+                if (_receiverModulo <= 0 || _receiverMultiplier <= 0)
+                    throw new InvalidOperationException("The receiver key parameters are invalid.");
+
                 int inverseMultiplier = ModInverse(_receiverMultiplier, _receiverModulo);
-                if (inverseMultiplier == -1) inverseMultiplier = 1; // Safety fallback
+                if (inverseMultiplier < 0)
+                    throw new InvalidOperationException("The receiver multiplier has no modular inverse. Regenerate the receiver key.");
 
                 lblInverse.Text = $"Inverse (n^-1): {inverseMultiplier}";
                 lblCalcs.Text = $"Calculating: Inv({_receiverMultiplier}, {_receiverModulo}) = {inverseMultiplier}";
                 Application.DoEvents();
 
-                // 2. Decrypt Scalar
-                int encryptedVal = int.Parse(txtEncHeader.Text);
-                long calculation = (long)encryptedVal * inverseMultiplier;
+                if (!int.TryParse(txtEncHeader.Text, out int encryptedValue) || encryptedValue < 0)
+                    throw new InvalidOperationException("The encrypted header value is invalid.");
+
+                long calculation = (long)encryptedValue * inverseMultiplier;
                 int decryptedScalar = (int)(calculation % _receiverModulo);
+                lblFormula.Text = $"({encryptedValue} * {inverseMultiplier}) % {_receiverModulo} = {decryptedScalar}";
 
-                lblFormula.Text = $"({encryptedVal} * {inverseMultiplier}) % {_receiverModulo} = {decryptedScalar}";
+                if (!TryRecoverUniqueVector(decryptedScalar, _receiverPrivateKey, out int[] recoveredVector))
+                    throw new InvalidOperationException(
+                        "The header did not map to exactly one session vector. The receiver key or package is inconsistent.");
 
-                // 3. Solve Vector (RESTORED ORIGINAL RECURSIVE LOGIC)
-                int[] recoveredVector = SolveKnapsackVector(decryptedScalar, _receiverPrivateKey);
+                string recoveredVectorText = "[" + string.Join(", ", recoveredVector) + "]";
+                lblResultVector.Text = recoveredVectorText;
 
-                // Safety: If recursive solver fails (rare), return error
-                if (recoveredVector == null)
+                int[]? expectedVector = GlobalSession.FinalPayload?.SessionVector;
+                bool isMatch = VectorsEqual(recoveredVector, expectedVector);
+
+                if (!isMatch)
                 {
-                    sw.Stop();
-                    lblStatus.Text = "FAILED";
-                    lblStatus.BackColor = Color.Red;
-                    MessageBox.Show("Decryption Failed: Recursive solver could not match the target sum.");
-                    return;
-                }
-
-                string recoveredVecStr = "[" + string.Join(", ", recoveredVector) + "]";
-                lblResultVector.Text = recoveredVecStr;
-
-                // 4. Compare
-                string originalVecStr = lblOriginalSessionVector.Text;
-                bool isMatch = (recoveredVecStr.Replace(" ", "") == originalVecStr.Replace(" ", ""));
-
-                if (isMatch)
-                {
-                    lblComparison.Text = "VALID: MATCH FOUND";
-                    lblComparison.ForeColor = Color.Green;
-                    lblStatus.Text = "SESSION RESTORED";
-                    lblStatus.BackColor = Color.LightGreen;
-
-                    MessageBox.Show($"Decapsulation Successful!\n\n" +
-                        $"Session Vector Restored.\n" +
-                        $"Lorentz Seeds Loaded (X:{GlobalSession.LorentzInt1} Y:{GlobalSession.LorentzInt2} Z:{GlobalSession.LorentzInt3}).\n" +
-                        "The S-Box can now be reversed correctly.");
-
-                    sw.Stop();
-                    probe.StopAndAccumulate();
-                    GlobalSession.LogDecTime("Step 3: Decapsulation", sw.Elapsed.TotalMilliseconds);
-                    GlobalSession.DecapsulatedID = decryptedScalar;
-                    GlobalSession.DecStep3_Done = true;
-                    btnConfirm.Enabled = true;
-                }
-                else
-                {
-                    sw.Stop();
                     lblComparison.Text = "INVALID: MISMATCH";
                     lblComparison.ForeColor = Color.Red;
                     lblStatus.Text = "FAILED";
                     lblStatus.BackColor = Color.Red;
-                    // I added specific debug info here so you can see WHY it mismatched if it happens again
-                    MessageBox.Show($"Mismatch Details:\nTarget: {decryptedScalar}\nRecovered: {recoveredVecStr}\nOriginal: {originalVecStr}");
+                    throw new InvalidOperationException(
+                        "The recovered vector does not match the authenticated session vector inside the package.");
                 }
+
+                lblComparison.Text = "VALID: MATCH FOUND";
+                lblComparison.ForeColor = Color.Green;
+                lblStatus.Text = "SESSION RESTORED";
+                lblStatus.BackColor = Color.LightGreen;
+
+                GlobalSession.SessionVector = (int[])recoveredVector.Clone();
+                GlobalSession.DecapsulatedID = decryptedScalar;
+                GlobalSession.DecStep3_Done = true;
+
+                stopwatch.Stop();
+                probe.StopAndAccumulate();
+                GlobalSession.LogDecTime("Step 3: Decapsulation", stopwatch.Elapsed.TotalMilliseconds);
+
+                MessageBox.Show(
+                    "Decapsulation successful.\n\n" +
+                    "The session vector was recovered using the receiver's locally protected private key and verified against the authenticated package metadata.",
+                    "Decapsulation Complete",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+
+                btnConfirm.Enabled = true;
             }
-            catch (Exception ex) { sw.Stop(); MessageBox.Show("Error: " + ex.Message); }
+            catch (Exception ex)
+            {
+                stopwatch.Stop();
+                lblStatus.Text = "FAILED";
+                lblStatus.BackColor = Color.Red;
+                MessageBox.Show("Decapsulation Error: " + ex.Message, "Decapsulation Failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
-        // --- RESTORED ORIGINAL HELPERS (RECURSIVE) ---
-
-        private int[] SolveKnapsackVector(int target, int[] privateKey)
+        private static bool TryRecoverUniqueVector(int target, int[] privateKey, out int[] vector)
         {
-            int[] resultVector = new int[privateKey.Length];
-            // RESTORED: Using FindSubsetSum (Recursive) instead of Greedy Loop
-            List<int> usedValues = FindSubsetSum(privateKey, target);
+            vector = Array.Empty<int>();
+            if (privateKey == null || privateKey.Length != 3 || !ReceiverKeyStore.HasUniqueSubsetSums(privateKey))
+                return false;
 
-            if (usedValues != null)
+            int[] match = null;
+            int matchCount = 0;
+
+            for (int mask = 0; mask < 8; mask++)
             {
-                // Safety logic for duplicates
-                List<int> tempConsumption = new List<int>(usedValues);
-
-                for (int i = 0; i < privateKey.Length; i++)
+                int sum = 0;
+                int[] candidate = new int[3];
+                for (int bit = 0; bit < 3; bit++)
                 {
-                    if (tempConsumption.Contains(privateKey[i]))
-                    {
-                        resultVector[i] = 1;
-                        tempConsumption.Remove(privateKey[i]);
-                    }
-                    else
-                    {
-                        resultVector[i] = 0;
-                    }
+                    candidate[bit] = (mask & (1 << bit)) != 0 ? 1 : 0;
+                    if (candidate[bit] == 1)
+                        sum += privateKey[bit];
+                }
+
+                if (sum == target)
+                {
+                    matchCount++;
+                    match = candidate;
                 }
             }
-            else
+
+            if (matchCount != 1 || match == null)
+                return false;
+
+            vector = match;
+            return true;
+        }
+
+        private static bool VectorsEqual(int[]? first, int[]? second)
+        {
+            if (first == null || second == null || first.Length != second.Length)
+                return false;
+            for (int i = 0; i < first.Length; i++)
             {
-                return null; // Return null if solver fails
+                if (first[i] != second[i])
+                    return false;
             }
-            return resultVector;
+            return true;
         }
 
-        // RESTORED: The original recursive backtracking method
-        private List<int> FindSubsetSum(int[] numbers, int target)
+        private static int ModInverse(int a, int modulus)
         {
-            List<int> result = new List<int>();
-            if (Solve(numbers, target, 0, result)) return result;
-            return null;
+            if (modulus <= 1)
+                return -1;
+
+            long t = 0;
+            long newT = 1;
+            long r = modulus;
+            long newR = a % modulus;
+
+            while (newR != 0)
+            {
+                long quotient = r / newR;
+                (t, newT) = (newT, t - quotient * newT);
+                (r, newR) = (newR, r - quotient * newR);
+            }
+
+            if (r != 1)
+                return -1;
+
+            t %= modulus;
+            if (t < 0)
+                t += modulus;
+            return (int)t;
         }
 
-        // RESTORED: The original recursive solver
-        private bool Solve(int[] numbers, int target, int index, List<int> current)
+        private void btnConfirm_Click(object sender, EventArgs e)
         {
-            if (target == 0) return true;
-            if (target < 0 || index >= numbers.Length) return false;
-
-            // Include current
-            current.Add(numbers[index]);
-            if (Solve(numbers, target - numbers[index], index + 1, current)) return true;
-
-            // Exclude current (Backtrack)
-            current.RemoveAt(current.Count - 1);
-            if (Solve(numbers, target, index + 1, current)) return true;
-
-            return false;
+            Close();
         }
-
-        private int ModInverse(int a, int m)
-        {
-            a = a % m;
-            for (int x = 1; x < m; x++) if ((a * x) % m == 1) return x;
-            return -1;
-        }
-
-        private void btnConfirm_Click(object sender, EventArgs e) { this.Close(); }
-
-        // Removed ValidateKeyHealth entirely to ensure no more warnings.
     }
 }

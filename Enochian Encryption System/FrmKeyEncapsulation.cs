@@ -18,12 +18,14 @@ namespace Enochian_Encryption_System
 
         private void FrmKeyEncapsulation_Load(object sender, EventArgs e)
         {
-            // 1. Check if Receiver Key exists
-            if (GlobalSession.ReceiverPublicKey == null)
+            // 1. Check whether the sender has imported the receiver's public key.
+            if (!GlobalSession.ReceiverKeyLoaded ||
+                GlobalSession.ReceiverPublicKey == null ||
+                string.IsNullOrWhiteSpace(GlobalSession.ReceiverKeyFingerprint))
             {
-                MessageBox.Show("Error: You haven't generated the Receiver Keys yet.\n" +
-                                "Please use the 'Receiver Configuration' section at the top left.",
-                                "Missing Public Key");
+                MessageBox.Show("Import the receiver's .enopub public-key file before encapsulating the session header.\n\n" +
+                                "The sender does not generate or load the receiver's private key.",
+                                "Missing Receiver Public Key");
                 this.Close();
                 return;
             }

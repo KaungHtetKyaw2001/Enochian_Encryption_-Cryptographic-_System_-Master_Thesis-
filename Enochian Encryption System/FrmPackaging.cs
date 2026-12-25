@@ -39,6 +39,14 @@ namespace Enochian_Encryption_System
 
             try
             {
+                if (GlobalSession.EncodedCharacterCount <= 0 ||
+                    GlobalSession.RecoveryEvents == null ||
+                    GlobalSession.LowercaseLetterPositions == null)
+                {
+                    throw new InvalidOperationException(
+                        "Exact plaintext-recovery metadata is missing. Restart Plaintext Preparation and process the message again.");
+                }
+
                 // 1. Convert Integer Matrices
                 List<SerializableMatrix> safeDeck = new List<SerializableMatrix>();
                 if (GlobalSession.ShuffledDeck != null)
@@ -74,8 +82,11 @@ namespace Enochian_Encryption_System
 
                     // [FIXED] Now this field exists in the class definition above
                     FormattingData = GlobalSession.RemovedSpecialChars ?? new List<CharMarker>(),
+                    EncodedCharacterCount = GlobalSession.EncodedCharacterCount,
+                    RecoveryEvents = GlobalSession.RecoveryEvents ?? new List<PlaintextRecoveryEvent>(),
+                    LowercaseLetterPositions = GlobalSession.LowercaseLetterPositions ?? new List<int>(),
 
-                    ReceiverPrivateVector = GlobalSession.ReceiverPrivateVector,
+                    // The receiver private vector is deliberately not placed in the payload.
                     ReceiverModulus = GlobalSession.ReceiverModulus,
                     ReceiverMultiplier = GlobalSession.ReceiverMultiplier,
 
@@ -90,13 +101,15 @@ namespace Enochian_Encryption_System
                     PackageChecksum = "CHECKING..."
                 };
 
-                // Generate XML Preview
-                XmlSerializer xs = new XmlSerializer(typeof(EnochianPayload));
-                using (StringWriter writer = new StringWriter())
-                {
-                    xs.Serialize(writer, _finalPayload);
-                    txtPreview.Text = writer.ToString();
-                }
+                // Do not display a plaintext XML dump containing session seeds or vectors.
+                // The full payload is protected with AES-GCM during Step 16 export.
+                txtPreview.Text =
+                    "Payload prepared for authenticated encryption.\r\n\r\n" +
+                    $"Matrices: {safeDeck.Count}\r\n" +
+                    $"Marker maps: {safeMarkers.Count}\r\n" +
+                    $"Formatting markers: {_finalPayload.FormattingData?.Count ?? 0}\r\n" +
+                    "Receiver private key: stored locally (not included).\r\n" +
+                    "Session vector and Lorentz seeds: encrypted before transmission.";
 
                 GlobalSession.SignatureTargetHash = GlobalSession.EncryptedHeader;
                 GlobalSession.FinalPayload = _finalPayload;

@@ -11,14 +11,63 @@ namespace Enochian_Encryption_System
 {
     public partial class DecryptForm : Form
     {
+        private Button? _btnReceiverKeySetup;
+
         public DecryptForm()
         {
+            // Decryption progress is static. A new DecryptForm requires a new
+            // package import and must not inherit progress from an older file.
+            GlobalSession.BeginNewDecryptionWorkflow();
             InitializeComponent();
+            InitializeReceiverKeySetupButton();
         }
 
         private void DecryptForm_Load(object sender, EventArgs e)
         {
+            UpdateReceiverKeySetupButton();
             RefreshUI();
+        }
+
+        /// <summary>
+        /// Receiver identity controls are created in code so no Designer file or
+        /// existing form layout needs to be changed.
+        /// </summary>
+        private void InitializeReceiverKeySetupButton()
+        {
+            _btnReceiverKeySetup = new Button
+            {
+                Name = "btnReceiverKeySetup",
+                Text = "Receiver Key Setup",
+                Enabled = true,
+                // User-requested dimensions. Positioned in the clear space above
+                // the existing NIST/back buttons to avoid overlapping them.
+                Location = new Point(804, 340),
+                Size = new Size(150, 60),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+                UseVisualStyleBackColor = true
+            };
+            _btnReceiverKeySetup.Click += btnReceiverKeySetup_Click;
+            Controls.Add(_btnReceiverKeySetup);
+            _btnReceiverKeySetup.BringToFront();
+        }
+
+        private void UpdateReceiverKeySetupButton()
+        {
+            if (_btnReceiverKeySetup == null)
+                return;
+
+            // Keep this launcher active in every state. The receiver setup form
+            // explains whether an identity is new, already saved, or unreadable.
+            _btnReceiverKeySetup.Text = "Receiver Key Setup";
+            _btnReceiverKeySetup.Enabled = true;
+        }
+
+        private void btnReceiverKeySetup_Click(object sender, EventArgs e)
+        {
+            using FrmReceiverConfig receiverConfig = new FrmReceiverConfig();
+            receiverConfig.ShowDialog(this);
+            UpdateReceiverKeySetupButton();
         }
 
         private void btnPackageDelivery_Click(object sender, EventArgs e)

@@ -30,114 +30,56 @@ namespace Enochian_Encryption_System
 
         private void btnFinalize_Click(object sender, EventArgs e)
         {
-            GlobalSession.ResetEncryptionMetrics(); // <--- RESET BUCKETS
-            MetricProbe probe = new MetricProbe(false); // <--- START MEASURING
-
+            GlobalSession.ResetDecryptionMetrics();
+            MetricProbe probe = new MetricProbe(false);
             Stopwatch sw = Stopwatch.StartNew();
 
             try
             {
-                // STAGE 1: RETRIEVE DATA
                 string decryptedText = GlobalSession.DecryptedText;
+                EnochianPayload payload = GlobalSession.FinalPayload;
 
-                // [FIX] Priority: Load from Payload -> Fallback to Session
-                List<CharMarker> specialChars = null;
-
-                if (GlobalSession.FinalPayload != null && GlobalSession.FinalPayload.FormattingData != null)
-                {
-                    specialChars = GlobalSession.FinalPayload.FormattingData;
-                }
-                else
-                {
-                    specialChars = GlobalSession.RemovedSpecialChars ?? new List<CharMarker>();
-                }
-
+                if (payload == null)
+                    throw new InvalidOperationException("The authenticated package payload is not available.");
                 if (string.IsNullOrEmpty(decryptedText))
-                    throw new Exception("No decrypted text found from Step 7.");
+                    throw new InvalidOperationException("No decrypted text was received from Step 7.");
+                if (payload.EncodedCharacterCount <= 0 || decryptedText.Length != payload.EncodedCharacterCount)
+                    throw new InvalidOperationException("The decrypted text length does not match the package metadata. Re-encrypt with the updated application.");
+                if (payload.RecoveryEvents == null || payload.LowercaseLetterPositions == null)
+                    throw new InvalidOperationException("Exact plaintext-recovery metadata is missing. Re-encrypt with the updated application.");
 
-                string finalOutputString = "";
-
-                // STAGE 2: RESTORE SPECIAL CHARACTERS
-                if (specialChars.Count > 0)
-                {
-                    int totalLength = decryptedText.Length + specialChars.Count;
-                    char[] resultArray = new char[totalLength];
-
-                    Queue<char> cleanQueue = new Queue<char>(decryptedText.ToCharArray());
-
-                    Dictionary<int, char> specialMap = new Dictionary<int, char>();
-                    foreach (var marker in specialChars)
-                    {
-                        if (!specialMap.ContainsKey(marker.Index))
-                            specialMap.Add(marker.Index, marker.Character);
-                    }
-
-                    for (int i = 0; i < totalLength; i++)
-                    {
-                        if (specialMap.ContainsKey(i))
-                        {
-                            resultArray[i] = specialMap[i];
-                        }
-                        else
-                        {
-                            if (cleanQueue.Count > 0)
-                                resultArray[i] = cleanQueue.Dequeue();
-                            else
-                                resultArray[i] = ' ';
-                        }
-                    }
-                    finalOutputString = new string(resultArray);
-                }
-                else
-                {
-                    // Fallback
-                    finalOutputString = decryptedText;
-                    lblStatus.Text = "Note: No formatting data found.";
-                }
-
-                // STAGE 3: FORMATTING
-                string formattedOutput = ApplySentenceCase(finalOutputString);
+                // Rebuild original digits, decimal points, punctuation, whitespace,
+                // line breaks, non-ASCII symbols, and original letter case.
+                string restoredText = PlaintextRecovery.Restore(
+                    decryptedText,
+                    payload.RecoveryEvents,
+                    payload.LowercaseLetterPositions);
 
                 sw.Stop();
-                probe.StopAndAccumulate(); // <--- ADD TO TOTAL
+                probe.StopAndAccumulate();
                 GlobalSession.LogDecTime("Step 8: Finalization", sw.Elapsed.TotalMilliseconds);
 
-                // OUTPUT
-                txtFinalResult.Text = formattedOutput;
+                txtFinalResult.Text = restoredText;
                 lblStatus.Text = "Decryption Complete";
                 lblStatus.ForeColor = Color.Green;
-
                 btnSave.Enabled = true;
                 GlobalSession.DecStep8_Done = true;
 
-                MessageBox.Show($"ORIGINAL MESSAGE RESTORED!\n\n" +
-                    $"Restored {specialChars.Count} formatting characters.\n" +
-                    $"Final Length: {formattedOutput.Length}");
+                MessageBox.Show(
+                    "ORIGINAL MESSAGE RESTORED!\n\n" +
+                    $"Recovered {restoredText.Length} original characters.\n" +
+                    $"Final Length: {restoredText.Length}",
+                    "Finalization Complete",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
             }
             catch (Exception ex)
             {
                 sw.Stop();
-                MessageBox.Show("Finalization Error: " + ex.Message);
+                lblStatus.Text = "Finalization Failed";
+                lblStatus.ForeColor = Color.Red;
+                MessageBox.Show("Finalization Error: " + ex.Message, "Exact Recovery Failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
-        }
-
-        private string ApplySentenceCase(string input)
-        {
-            if (string.IsNullOrEmpty(input)) return input;
-            char[] chars = input.ToLower().ToCharArray();
-            bool newSentence = true;
-
-            for (int i = 0; i < chars.Length; i++)
-            {
-                if (chars[i] == '.' || chars[i] == '!' || chars[i] == '?')
-                    newSentence = true;
-                else if (char.IsLetter(chars[i]) && newSentence)
-                {
-                    chars[i] = char.ToUpper(chars[i]);
-                    newSentence = false;
-                }
-            }
-            return new string(chars);
         }
 
         private void btnSave_Click(object sender, EventArgs e)

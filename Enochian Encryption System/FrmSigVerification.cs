@@ -98,7 +98,7 @@ namespace Enochian_Encryption_System
 
         private void btnVerify_Click(object sender, EventArgs e)
         {
-            GlobalSession.ResetEncryptionMetrics(); // <--- RESET BUCKETS
+            GlobalSession.ResetDecryptionMetrics(); // <--- RESET BUCKETS
             MetricProbe probe = new MetricProbe(false); // <--- START MEASURING
 
             Stopwatch sw = Stopwatch.StartNew();

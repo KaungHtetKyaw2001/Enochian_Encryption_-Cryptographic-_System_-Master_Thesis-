@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Xml.Serialization;
 
 namespace Enochian_Encryption_System
 {
@@ -69,6 +70,22 @@ namespace Enochian_Encryption_System
     }
 
     [Serializable]
+    public class PlaintextRecoveryEvent
+    {
+        // Index in the A-Z stream that is produced before matrix allocation.
+        public int OutputStartIndex { get; set; }
+
+        // 0 = reinsert a character without consuming cipher text.
+        // Greater than 0 = replace an expanded token (digit/decimal word).
+        public int OutputLength { get; set; }
+
+        // UTF-16 code unit stored as an integer for XML-safe serialization.
+        public int OriginalCodeUnit { get; set; }
+
+        public PlaintextRecoveryEvent() { }
+    }
+
+    [Serializable]
     public class EnochianPayload
     {
         public string MagicNumber { get; set; } = "ENOCHIAN_SECURE_V1";
@@ -93,6 +110,12 @@ namespace Enochian_Encryption_System
         // This uses the CharMarker defined in GlobalSession.cs
         public List<CharMarker> FormattingData { get; set; }
 
+        // Exact round-trip metadata. These fields are serialized inside the payload,
+        // which Step 1 protects before it is written to the .enc transmission file.
+        public int EncodedCharacterCount { get; set; }
+        public List<PlaintextRecoveryEvent> RecoveryEvents { get; set; } = new List<PlaintextRecoveryEvent>();
+        public List<int> LowercaseLetterPositions { get; set; } = new List<int>();
+
         public string DigitalSignatureString { get; set; }
         public string PackageChecksum { get; set; }
         public string FinalPackageHash { get; set; }
@@ -103,6 +126,11 @@ namespace Enochian_Encryption_System
 
         public int ReceiverModulus { get; set; }
         public int ReceiverMultiplier { get; set; }
+        // Identifies the public receiver key selected by the sender. Contains no secret material.
+        public string ReceiverKeyFingerprint { get; set; } = string.Empty;
+        // Receiver private material is held in a local DPAPI-protected key store.
+        // XmlSerializer must never write it into the transmitted package.
+        [XmlIgnore]
         public int[] ReceiverPrivateVector { get; set; }
 
         public int LorentzInt1 { get; set; }

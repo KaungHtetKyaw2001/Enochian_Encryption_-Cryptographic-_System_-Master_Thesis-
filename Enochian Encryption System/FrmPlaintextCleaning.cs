@@ -58,10 +58,10 @@ namespace Enochian_Encryption_System
                 char c = source[i];
 
                 // Check if it is a valid English Letter (A-Z or a-z)
-                if (char.IsLetter(c))
+                if (IsAsciiLetter(c))
                 {
-                    // Keep it (Convert to Upper case for Enochian standard)
-                    sbClean.Append(char.ToUpper(c));
+                    // Keep only the A-Z alphabet supported by the Enochian mapping.
+                    sbClean.Append(char.ToUpperInvariant(c));
                 }
                 else
                 {
@@ -99,11 +99,28 @@ namespace Enochian_Encryption_System
 
         private void btnConfirm_Click(object sender, EventArgs e)
         {
+            if (string.IsNullOrEmpty(GlobalSession.ExpectedEncodedText) ||
+                !string.Equals(_tempCleanedText, GlobalSession.ExpectedEncodedText, StringComparison.Ordinal))
+            {
+                MessageBox.Show(
+                    "The cleaned text no longer matches the prepared message. Return to Plaintext Preparation and process the original input again.",
+                    "Plaintext Integrity Check Failed",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+                return;
+            }
+
+            GlobalSession.EncodedCharacterCount = _tempCleanedText.Length;
             GlobalSession.CleanedText = _tempCleanedText;
             GlobalSession.RemovedSpecialChars = _tempRemovedMap;
             GlobalSession.Step4_Done = true;
             
             this.Close();
+        }
+
+        private static bool IsAsciiLetter(char c)
+        {
+            return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
         }
     }
 }

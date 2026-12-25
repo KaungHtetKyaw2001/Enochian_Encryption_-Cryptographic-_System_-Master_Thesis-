@@ -3,6 +3,7 @@ using System.IO;
 using System.IO.Compression; // Required for DOCX
 using System.Xml;            // Required for DOCX
 using System.Text;
+using System.Collections.Generic;
 using System.Windows.Forms;
 using System.Diagnostics;    // For Stopwatchs
 
@@ -12,6 +13,10 @@ namespace Enochian_Encryption_System
     public partial class FrmPlaintextPrep : Form
     {
         private string _fileContent = "";
+        private List<PlaintextRecoveryEvent> _pendingRecoveryEvents = new List<PlaintextRecoveryEvent>();
+        private List<int> _pendingLowercaseLetterPositions = new List<int>();
+        private string _expectedEncodedText = string.Empty;
+        private string _processedRawInput = string.Empty;
         public FrmPlaintextPrep()
         {
             InitializeComponent();
@@ -107,6 +112,7 @@ namespace Enochian_Encryption_System
 
         private void btnProcess_Click(object sender, EventArgs e)
         {
+            btnConfirm.Enabled = false;
             GlobalSession.ResetEncryptionMetrics(); // <--- RESET BUCKETS
             MetricProbe probe = new MetricProbe(true); // <--- START MEASURING
 
@@ -139,8 +145,45 @@ namespace Enochian_Encryption_System
 
             // If we get here, 'rawInput' definitely has data.
 
-            // Convert Numbers -> Words
+            // Build compact metadata needed to restore the user's exact characters.
+            // The original message itself is NOT copied into the encrypted package.
+            PlaintextRecovery.BuildMetadata(
+                rawInput,
+                out _pendingRecoveryEvents,
+                out _pendingLowercaseLetterPositions,
+                out _expectedEncodedText);
+
+            // Convert digits and decimal points to the existing English-word tokens.
             string processed = NumberConverter.ProcessText(rawInput);
+
+            // Confirm that the existing processing stage and the recovery map describe
+            // exactly the same A-Z stream before allowing the user to continue.
+            string extractedEncodedText = PlaintextRecovery.ExtractAsciiLetters(processed);
+            if (!string.Equals(extractedEncodedText, _expectedEncodedText, StringComparison.Ordinal))
+            {
+                MessageBox.Show(
+                    "The text preparation and recovery metadata do not match. Please process the input again.",
+                    "Text Preparation Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+                btnConfirm.Enabled = false;
+                return;
+            }
+
+            if (_expectedEncodedText.Length == 0)
+            {
+                MessageBox.Show(
+                    "The message must contain at least one English letter or digit to enter the Enochian encryption process.",
+                    "No Encodable Characters",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                btnConfirm.Enabled = false;
+                return;
+            }
+
+            // Remember exactly which input produced this preview. If the user edits
+            // the input afterward, confirmation will require processing it again.
+            _processedRawInput = rawInput;
 
             // Show Result
             txtPreview.Text = processed;
@@ -163,9 +206,26 @@ namespace Enochian_Encryption_System
 
             
 
+            // Do not bind old recovery metadata to a newly edited input string.
+            string currentInput = radManual.Checked ? txtManualInput.Text : _fileContent;
+            if (!string.Equals(currentInput, _processedRawInput, StringComparison.Ordinal))
+            {
+                MessageBox.Show(
+                    "The input changed after processing. Click Process again before confirming.",
+                    "Input Changed",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                btnConfirm.Enabled = false;
+                return;
+            }
+
             // Save to Global Session
-            GlobalSession.RawInput = radManual.Checked ? txtManualInput.Text : _fileContent;
+            GlobalSession.RawInput = currentInput;
             GlobalSession.PreProcessedText = txtPreview.Text;
+            GlobalSession.RecoveryEvents = new List<PlaintextRecoveryEvent>(_pendingRecoveryEvents);
+            GlobalSession.LowercaseLetterPositions = new List<int>(_pendingLowercaseLetterPositions);
+            GlobalSession.ExpectedEncodedText = _expectedEncodedText;
+            GlobalSession.EncodedCharacterCount = _expectedEncodedText.Length;
 
             GlobalSession.Step3_Done = true;
             MessageBox.Show("Plaintext Saved! Proceed to Step 4.");

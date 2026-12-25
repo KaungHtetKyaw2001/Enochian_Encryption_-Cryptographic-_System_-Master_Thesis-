@@ -65,7 +65,7 @@ namespace Enochian_Encryption_System
 
         private void btnProcess_Click(object sender, EventArgs e)
         {
-            GlobalSession.ResetEncryptionMetrics(); // <--- RESET BUCKETS
+            GlobalSession.ResetDecryptionMetrics(); // <--- RESET BUCKETS
             MetricProbe probe = new MetricProbe(false); // <--- START MEASURING
 
             Stopwatch sw = Stopwatch.StartNew();
@@ -107,6 +107,21 @@ namespace Enochian_Encryption_System
                         }
                     }
                 }
+
+                // Remove matrix padding by the exact authenticated character count.
+                // Do not use TrimEnd(character): it can delete genuine repeated final letters.
+                int encodedCharacterCount = GlobalSession.FinalPayload?.EncodedCharacterCount ?? 0;
+                if (encodedCharacterCount <= 0 || encodedCharacterCount > rawNumbers.Count ||
+                    encodedCharacterCount > rawMarkers.Count)
+                {
+                    throw new InvalidOperationException(
+                        "This package does not contain valid exact-length metadata. Re-encrypt the message with the updated application before decrypting it.");
+                }
+
+                if (rawNumbers.Count > encodedCharacterCount)
+                    rawNumbers.RemoveRange(encodedCharacterCount, rawNumbers.Count - encodedCharacterCount);
+                if (rawMarkers.Count > encodedCharacterCount)
+                    rawMarkers.RemoveRange(encodedCharacterCount, rawMarkers.Count - encodedCharacterCount);
 
                 // =========================================================
                 // 2. CONVERT TO ENOCHIAN SYLLABLES (Display)
@@ -196,16 +211,13 @@ namespace Enochian_Encryption_System
                 txtSecondUnshiftC1.Text = rawResult;
 
                 // =========================================================
-                // 6. SYMBOL RESTORATION (Depadding)
+                // 6. EXACT-LENGTH OUTPUT (Padding was removed by authenticated count)
                 // =========================================================
                 string finalClean = rawResult;
-                if (finalClean.Length > 0)
-                {
-                    char lastChar = finalClean[finalClean.Length - 1];
-                    finalClean = finalClean.TrimEnd(lastChar);
-                }
+                if (finalClean.Length != encodedCharacterCount)
+                    throw new InvalidOperationException("The decrypted character count does not match the authenticated package metadata.");
 
-                txtEnglishRemapping.Text = finalClean; // Update UI to show final
+                txtEnglishRemapping.Text = finalClean;
 
                 GlobalSession.DecryptedText = finalClean;
                 GlobalSession.DecStep7_Done = true;

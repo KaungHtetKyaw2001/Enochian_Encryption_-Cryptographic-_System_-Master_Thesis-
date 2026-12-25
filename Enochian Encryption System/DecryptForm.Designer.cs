@@ -174,14 +174,14 @@
             groupBox2.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
             groupBox2.Location = new Point(12, 340);
             groupBox2.Name = "groupBox2";
-            groupBox2.Size = new Size(775, 162);
+            groupBox2.Size = new Size(775, 171);
             groupBox2.TabIndex = 8;
             groupBox2.TabStop = false;
             groupBox2.Text = "View Decryption Stats";
             // 
             // btnStatComplexity
             // 
-            btnStatComplexity.Location = new Point(592, 98);
+            btnStatComplexity.Location = new Point(594, 102);
             btnStatComplexity.Name = "btnStatComplexity";
             btnStatComplexity.Size = new Size(166, 48);
             btnStatComplexity.TabIndex = 31;
@@ -191,7 +191,7 @@
             // 
             // btnStatCPU
             // 
-            btnStatCPU.Location = new Point(402, 98);
+            btnStatCPU.Location = new Point(404, 102);
             btnStatCPU.Name = "btnStatCPU";
             btnStatCPU.Size = new Size(166, 48);
             btnStatCPU.TabIndex = 30;
@@ -201,7 +201,7 @@
             // 
             // btnStatMemory
             // 
-            btnStatMemory.Location = new Point(201, 98);
+            btnStatMemory.Location = new Point(203, 102);
             btnStatMemory.Name = "btnStatMemory";
             btnStatMemory.Size = new Size(178, 48);
             btnStatMemory.TabIndex = 29;
@@ -211,7 +211,7 @@
             // 
             // btnStatTime
             // 
-            btnStatTime.Location = new Point(5, 98);
+            btnStatTime.Location = new Point(7, 102);
             btnStatTime.Name = "btnStatTime";
             btnStatTime.Size = new Size(178, 48);
             btnStatTime.TabIndex = 28;
@@ -221,7 +221,7 @@
             // 
             // btnCheckQuantumDecrypt
             // 
-            btnCheckQuantumDecrypt.Location = new Point(592, 41);
+            btnCheckQuantumDecrypt.Location = new Point(594, 45);
             btnCheckQuantumDecrypt.Name = "btnCheckQuantumDecrypt";
             btnCheckQuantumDecrypt.Size = new Size(166, 51);
             btnCheckQuantumDecrypt.TabIndex = 3;
@@ -231,7 +231,7 @@
             // 
             // btnVerifyIntegrity
             // 
-            btnVerifyIntegrity.Location = new Point(402, 41);
+            btnVerifyIntegrity.Location = new Point(404, 45);
             btnVerifyIntegrity.Name = "btnVerifyIntegrity";
             btnVerifyIntegrity.Size = new Size(166, 51);
             btnVerifyIntegrity.TabIndex = 2;
@@ -241,7 +241,7 @@
             // 
             // btnRunBenchmark
             // 
-            btnRunBenchmark.Location = new Point(202, 41);
+            btnRunBenchmark.Location = new Point(204, 45);
             btnRunBenchmark.Name = "btnRunBenchmark";
             btnRunBenchmark.Size = new Size(177, 51);
             btnRunBenchmark.TabIndex = 1;
@@ -251,7 +251,7 @@
             // 
             // btnViewStats
             // 
-            btnViewStats.Location = new Point(6, 41);
+            btnViewStats.Location = new Point(8, 45);
             btnViewStats.Name = "btnViewStats";
             btnViewStats.Size = new Size(177, 51);
             btnViewStats.TabIndex = 0;
@@ -263,7 +263,7 @@
             // 
             btnBack.BackColor = Color.IndianRed;
             btnBack.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-            btnBack.Location = new Point(804, 438);
+            btnBack.Location = new Point(805, 460);
             btnBack.Name = "btnBack";
             btnBack.Size = new Size(148, 51);
             btnBack.TabIndex = 1;
@@ -275,7 +275,7 @@
             // 
             btnNIST.BackColor = SystemColors.ButtonHighlight;
             btnNIST.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-            btnNIST.Location = new Point(804, 381);
+            btnNIST.Location = new Point(805, 403);
             btnNIST.Name = "btnNIST";
             btnNIST.Size = new Size(148, 51);
             btnNIST.TabIndex = 9;
@@ -287,7 +287,7 @@
             // 
             AutoScaleDimensions = new SizeF(8F, 20F);
             AutoScaleMode = AutoScaleMode.Font;
-            ClientSize = new Size(979, 513);
+            ClientSize = new Size(979, 529);
             Controls.Add(btnNIST);
             Controls.Add(btnBack);
             Controls.Add(groupBox2);

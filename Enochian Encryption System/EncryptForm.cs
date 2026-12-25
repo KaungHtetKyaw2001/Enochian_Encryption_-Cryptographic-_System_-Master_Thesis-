@@ -1,4 +1,4 @@
-﻿using EnochianEncryptor; // Ensure this namespace matches your project structure
+using EnochianEncryptor; // Ensure this namespace matches your project structure
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -15,24 +15,66 @@ namespace Enochian_Encryption_System
     {
         public EncryptForm()
         {
+            // Static GlobalSession values survive after this form closes.
+            // Start a clean per-message workflow so a previous attempt cannot
+            // leave completed flags, matrices, signatures, or recovery data behind.
+            GlobalSession.BeginNewEncryptionWorkflow();
             InitializeComponent();
+            btnGenKeys.Text = "Import Receiver Public Key";
         }
 
         private void btnGenKeys_Click(object sender, EventArgs e)
         {
-            // Open the Configuration Form
-            FrmReceiverConfig configForm = new FrmReceiverConfig();
-            configForm.ShowDialog();
-
-            // After the form closes, check if we have a key and display it
-            if (GlobalSession.ReceiverPublicKey != null)
+            if (GlobalSession.Step2_Done)
             {
-                txtPublicKey.Text = "[" + string.Join(", ", GlobalSession.ReceiverPublicKey) + "]";
+                MessageBox.Show("The receiver public key cannot be changed after session encapsulation has started.", "Key Locked");
+                return;
+            }
+
+            using OpenFileDialog dialog = new OpenFileDialog
+            {
+                Filter = "Enochian Receiver Public Key (*.enopub)|*.enopub",
+                Title = "Select Receiver Public Key",
+                CheckFileExists = true,
+                Multiselect = false
+            };
+
+            if (dialog.ShowDialog(this) != DialogResult.OK)
+                return;
+
+            try
+            {
+                ReceiverPublicKeyDocument document = ReceiverPublicKeyFile.Load(dialog.FileName);
+
+                // Sender receives only public information. Any receiver private
+                // vector previously present in process memory is discarded.
+                GlobalSession.ReceiverPrivateVector = null;
+                GlobalSession.ReceiverPrivateKeyLoaded = false;
+                GlobalSession.ReceiverPublicKey = (int[])document.PublicVector.Clone();
+                GlobalSession.ReceiverModulus = document.Modulus;
+                GlobalSession.ReceiverMultiplier = document.Multiplier;
+                GlobalSession.ReceiverKeyFingerprint = document.Fingerprint;
+                GlobalSession.ReceiverPackageEncryptionPublicKey = Convert.FromBase64String(document.PackageEncryptionPublicKey);
+                GlobalSession.ReceiverPackageKeyFingerprint = document.PackageKeyFingerprint;
+                GlobalSession.ReceiverKeyLoaded = true;
+
+                txtPublicKey.Text = "[" + string.Join(", ", document.PublicVector) + "]";
                 txtPublicKey.ReadOnly = true;
 
-                // *** FIX 1: MARK THE STATE AS LOADED ***
-                GlobalSession.ReceiverKeyLoaded = true;
+                MessageBox.Show(
+                    "Receiver public key loaded. No receiver private-key material was imported.\n\n" +
+                    "Enochian public-key fingerprint:\n" + document.Fingerprint + "\n\n" +
+                    "Package-encryption public-key fingerprint:\n" + document.PackageKeyFingerprint + "\n\n" +
+                    "Verify BOTH fingerprints with the receiver through a separate trusted channel.",
+                    "Public Key Loaded",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
             }
+            catch (Exception ex)
+            {
+                MessageBox.Show("The receiver public-key file could not be loaded: " + ex.Message, "Public Key Import Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+
             RefreshUI();
         }
 
@@ -176,7 +218,8 @@ namespace Enochian_Encryption_System
         {
             MessageBox.Show(
                 "FACTS SENDER MUST KNOW:\n\n" +
-                "- DO: Ensure Receiver Configuration is completed first.\n" +
+                "- DO: Import the intended receiver's .enopub public-key file before Step 2.\n" +
+                "- NOTE: The sender never generates or imports the receiver's private vector.\n" +
                 "- DO: Use .txt or .docx files for input.\n" +
                 "- DON'T: Modify the output .XML or .ENC files manually (Integrity Check will fail).\n" +
                 "- NOTE: Numbers in text will be auto-converted to words (e.g., '1' -> 'ONE').",
@@ -188,6 +231,29 @@ namespace Enochian_Encryption_System
 
         private void EncryptForm_Load(object sender, EventArgs e)
         {
+            groupBox1.Text = "Step 1: Load Receiver Public Key";
+            label2.Text = "Imported receiver public key";
+
+            // Sender machines must never load or access the receiver's local
+            // DPAPI private-key store. Public values arrive only through .enopub.
+            GlobalSession.ReceiverPrivateVector = null;
+            GlobalSession.ReceiverPrivateKeyLoaded = false;
+
+            if (GlobalSession.ReceiverKeyLoaded && GlobalSession.ReceiverPublicKey != null &&
+                GlobalSession.ReceiverPackageEncryptionPublicKey != null && GlobalSession.ReceiverPackageEncryptionPublicKey.Length > 0)
+            {
+                txtPublicKey.Text = "[" + string.Join(", ", GlobalSession.ReceiverPublicKey) + "]";
+                txtPublicKey.ReadOnly = true;
+            }
+            else
+            {
+                txtPublicKey.Clear();
+                txtPublicKey.ReadOnly = true;
+            }
+
+            btnGenKeys.Text = GlobalSession.ReceiverKeyLoaded
+                ? "Change Receiver Public Key"
+                : "Import Receiver Public Key";
             RefreshUI();
         }
 
@@ -217,9 +283,13 @@ namespace Enochian_Encryption_System
                 }
             }
 
-            // *** Use SetState for GenKeys logic. 
-            // Since we now set ReceiverKeyLoaded=true in the click event, this will correctly disable the button.
-            SetState(btnGenKeys, true, GlobalSession.ReceiverKeyLoaded);
+            // Importing a recipient's public-key file is a sender operation.
+            // It remains available until encapsulation locks the selected key.
+            btnGenKeys.Enabled = !GlobalSession.Step2_Done;
+            btnGenKeys.BackColor = GlobalSession.ReceiverKeyLoaded ? Color.LightGreen : Color.LightBlue;
+            btnGenKeys.Text = GlobalSession.ReceiverKeyLoaded
+                ? "Change Receiver Public Key"
+                : "Import Receiver Public Key";
 
             SetState(btnSessionSetup, true, GlobalSession.Step1_Done);
             SetState(btnKeyEncapsulation, GlobalSession.Step1_Done, GlobalSession.Step2_Done);
@@ -348,7 +418,7 @@ namespace Enochian_Encryption_System
 
         private void btnAnalyzeSecurity_Click(object sender, EventArgs e)
         {
-            // Use 'EncryptedMatrices' instead of 'CipherMatrixList'
+            // [FIX] Use 'EncryptedMatrices' instead of 'CipherMatrixList'
             if (GlobalSession.EncryptedMatrices == null || GlobalSession.EncryptedMatrices.Count == 0)
             {
                 MessageBox.Show("Please run 'Step 11: Core Encryption' first.\nWe need encrypted data to analyze.", "No Data");
@@ -372,12 +442,12 @@ namespace Enochian_Encryption_System
             double entropy = SecurityMetrics.CalculateEntropy(data);
             double variance = SecurityMetrics.CalculateHistogramVariance(data);
 
-            // Adjusted Grading for Modulo 21 System
+            // [FIX] Adjusted Grading for Modulo 21 System
             // Theoretical Max Entropy for Mod 21 is log2(21) = ~4.39 bits
             double maxTheoreticalEntropy = Math.Log(21, 2);
             double efficiency = (entropy / maxTheoreticalEntropy) * 100;
 
-            // Calculate Projected Base-256 Entropy for Presentation
+            // [NEW FIX] Calculate Projected Base-256 Entropy for Presentation
             double projectedEntropy = (efficiency / 100.0) * 8.0;
 
             string quality = "";
@@ -615,7 +685,7 @@ namespace Enochian_Encryption_System
             area.AxisY.MajorGrid.LineColor = Color.FromArgb(240, 240, 240);
             area.AxisX.MajorGrid.Enabled = false;
 
-            // ADD HEADROOM
+            // [CRITICAL FIX] ADD HEADROOM
             // We find the highest value (RSA time) and add 20% extra space on top.
             // This guarantees the label always sits ABOVE the bar, never inside.
             double maxVal = Math.Max(t1, Math.Max(t2, Math.Max(t3, t4)));
